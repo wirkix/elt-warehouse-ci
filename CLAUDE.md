@@ -119,6 +119,17 @@ tests/          # extract/ unit tests -- fixtures only, no live API or Databrick
   clean error here. If a future hang shows this same 0-CPU/no-connection
   signature, suspect a stale connection first.
 
+- **Free Edition locks a workspace's compute after a stretch with no
+  human web-UI login -- API/token activity doesn't count.** Found live on
+  2026-09-29: ten straight green daily refreshes, then every SQL call
+  failed with a bare `SEA HTTP request failed with status 400`. Only the
+  warehouse `/start` endpoint explains it (`DENY_NEW_AND_EXISTING_RESOURCES`,
+  `denyReason: INACTIVE`). Logging into the workspace UI reactivates it
+  within minutes. `refresh.yml` has a pre-flight step that checks for
+  exactly this and fails with a "log in, then re-run" message. Don't try
+  to automate the login (emailed OTP/Google SSO, and faking a human login
+  risks the account) -- just log in every couple of weeks.
+
 ## Known gotchas / history
 
 - balldontlie's API changed since this project was scoped in the roadmap

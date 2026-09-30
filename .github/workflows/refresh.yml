@@ -28,6 +28,34 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      # Databricks Free Edition locks a workspace's compute once nobody has
+      # logged into the web UI for a while -- this daily token-based job
+      # doesn't count as activity (found live: 10 straight green runs, then
+      # locked). Every SQL call then fails with a bare "400 BAD_REQUEST";
+      # only the warehouse /start endpoint says why (denyReason INACTIVE),
+      # so ask it up front and fail with an actionable message instead.
+      - name: Pre-flight -- is the Databricks workspace active?
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_HTTP_PATH: ${{ secrets.DATABRICKS_HTTP_PATH }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: |
+          warehouse_id="${DATABRICKS_HTTP_PATH##*/}"
+          api="https://${DATABRICKS_HOST}/api/2.0/sql/warehouses/${warehouse_id}"
+          auth="Authorization: Bearer ${DATABRICKS_TOKEN}"
+          response=$(curl -sS -m 60 -X POST -H "$auth" "${api}/start")
+          if echo "$response" | grep -q '"denyReason":"INACTIVE"'; then
+            echo "::error title=Databricks workspace locked for inactivity::Free Edition disabled compute because nobody has logged into the web UI recently. Log in at https://${DATABRICKS_HOST} (that reactivates it), then re-run this workflow."
+            exit 1
+          fi
+          if echo "$response" | grep -q '"error_code"'; then
+            echo "::error title=Databricks warehouse failed to start::${response}"
+            exit 1
+          fi
+          # Healthy. Stop it again so it doesn't sit idle burning the free
+          # compute quota during the ~15-minute balldontlie fetch below --
+          # the extract step reconnects (and auto-resumes it) once data is ready.
+          curl -sS -m 60 -X POST -H "$auth" "${api}/stop" > /dev/null || true
       - env:
           BALLDONTLIE_API_KEY: ${{ secrets.BALLDONTLIE_API_KEY }}
           DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
