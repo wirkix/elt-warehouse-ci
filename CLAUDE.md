@@ -129,6 +129,12 @@ tests/          # extract/ unit tests -- fixtures only, no live API or Databrick
   exactly this and fails with a "log in, then re-run" message. Don't try
   to automate the login (emailed OTP/Google SSO, and faking a human login
   risks the account) -- just log in every couple of weeks.
+- **GitHub disabled the refresh schedule itself** (2026-12, 60 days with
+  no repo activity) -- after it had been failing daily on the locked
+  workspace above. refresh.yml's last step now re-enables itself via the
+  REST API (`always()`, needs `actions: write`) to reset that clock.
+  Community-standard workaround, not documented GitHub behaviour -- if
+  it gets disabled again, a commit every <60 days is the fallback.
 
 ## Known gotchas / history
 

@@ -5,6 +5,10 @@ name: Refresh data
 # long-running scheduler would mostly be waiting on cold starts. Runs
 # daily instead; adjust the cron if the free warehouse's usage quota gets
 # tight (see CLAUDE.md).
+#
+# GitHub also disables scheduled workflows after 60 days without repo
+# activity (it did, 2026-12). The last step re-enables this workflow via
+# the API on every run, which resets that clock without a dummy commit.
 on:
   schedule:
     - cron: "0 13 * * *"  # 13:00 UTC daily, well after that night's NBA games are Final
@@ -22,6 +26,9 @@ jobs:
     # rather than erroring (found live -- see extract/run.py's comment),
     # so bound the worst case instead of a silent multi-hour CI run.
     timeout-minutes: 30
+    permissions:
+      actions: write # the "GitHub keep-alive" step
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -77,3 +84,11 @@ jobs:
         run: |
           cp profiles.yml.example profiles.yml
           dbt build
+      # Runs even when an earlier step failed (e.g. the Databricks
+      # pre-flight): a broken refresh should keep failing loudly, not get
+      # silently disabled after 60 quiet days.
+      - name: GitHub keep-alive
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/refresh.yml/enable"
